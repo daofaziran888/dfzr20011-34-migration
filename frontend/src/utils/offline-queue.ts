@@ -1,4 +1,11 @@
-/** 离线同步队列：localStorage 暂存未同步数据，在线时批量回传 */
+/**
+ * 旧格式离线队列：localStorage 暂存未同步数据，在线时批量回传。
+ *
+ * 本模块是"只会写旧格式的页面"保留实现，未升级的老页面仍在使用；
+ * 新版队列（IndexedDB、迁移与回滚）见 offline-queue-v2.ts，
+ * 两者共用同一个 localStorage 键，新队列启动与同步时会把这里的
+ * 存量继续迁入，服务端按登记编号/凭据去重，不会重复登记。
+ */
 import { request } from '@/api/client'
 
 const OFFLINE_KEY = 'watershed_patrol_offline_queue'

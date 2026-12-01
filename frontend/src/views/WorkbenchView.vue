@@ -7,6 +7,7 @@
       </div>
       <div class="page-actions">
         <span v-if="!onlineStatus" class="offline-badge" data-testid="offline-indicator">离线模式</span>
+        <span v-if="queueMode === 'legacy'" class="offline-badge" data-testid="legacy-indicator">兼容模式</span>
         <button v-if="!onlineStatus && hasOfflineQueue" class="btn" data-testid="sync-now" type="button" @click="triggerSync">
           同步离线数据({{ offlineQueueCount }})
         </button>
@@ -108,7 +109,13 @@ import {
   runAction as applyAction,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
-import { enqueueOffline, isOnline, getOfflineQueue, syncOfflineQueue } from '@/utils/offline-queue'
+import { isOnline } from '@/utils/offline-queue'
+import {
+  countPendingOffline,
+  enqueueOfflineV2,
+  getQueueMode,
+  syncOfflineQueueV2,
+} from '@/utils/offline-queue-client'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -122,6 +129,7 @@ const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
 const onlineStatus = ref(isOnline())
 const offlineQueueCount = ref(0)
+const queueMode = ref<'idb' | 'legacy'>('idb')
 const hasOfflineQueue = computed(() => offlineQueueCount.value > 0)
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
@@ -162,14 +170,14 @@ async function submitCreate() {
   creating.value = true
   errorMessage.value = ''
   try {
-    // 离线模式：暂存到本地队列
+    // 离线模式：暂存到本地队列（IndexedDB，回滚时落旧格式）
     if (!onlineStatus.value) {
-      enqueueOffline({
+      await enqueueOfflineV2({
         module: meta.key,
         values: { ...createValues.value },
       })
       showCreate.value = false
-      offlineQueueCount.value = getOfflineQueue().length
+      offlineQueueCount.value = await countPendingOffline()
       errorMessage.value = '已暂存至离线队列，恢复网络后自动同步'
       creating.value = false
       return
@@ -213,8 +221,8 @@ async function reload() {
 async function triggerSync() {
   errorMessage.value = ''
   try {
-    const result = await syncOfflineQueue()
-    offlineQueueCount.value = getOfflineQueue().length
+    const result = await syncOfflineQueueV2()
+    offlineQueueCount.value = await countPendingOffline()
     if (result.synced > 0) {
       await reload()
     }
@@ -230,11 +238,13 @@ let checkInterval: ReturnType<typeof setInterval> | null = null
 
 onMounted(() => {
   reload()
-  offlineQueueCount.value = getOfflineQueue().length
+  void countPendingOffline().then((count) => { offlineQueueCount.value = count })
+  void getQueueMode().then((mode) => { queueMode.value = mode })
   // 定期检查在线状态和队列
   checkInterval = setInterval(() => {
     onlineStatus.value = isOnline()
-    offlineQueueCount.value = getOfflineQueue().length
+    void countPendingOffline().then((count) => { offlineQueueCount.value = count })
+    void getQueueMode().then((mode) => { queueMode.value = mode })
   }, 3000)
 })
 

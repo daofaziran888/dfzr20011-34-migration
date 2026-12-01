@@ -212,6 +212,16 @@ def offline_sync_status() -> dict[str, Any]:
     }
 
 
+@router.post("/offline/ack")
+def offline_sync_ack(payload: dict[str, Any]) -> dict[str, Any]:
+    """签收核对：客户端凭可回滚登记凭据查询受理结果，用于迟到回条补登。"""
+    creds = payload.get("creds", [])
+    if not isinstance(creds, list):
+        return {"receipts": []}
+    svc = OfflineSyncService()
+    return {"receipts": svc.check_receipts([str(c) for c in creds])}
+
+
 @router.post("/report/generate")
 def generate_report(period: str = Query(...), river_section: str = Query(...), issuer: str = Query(...)) -> ActionResult:
     """从污染事件和整改督办汇总生成月度简报。"""

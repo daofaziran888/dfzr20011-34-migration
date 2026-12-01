@@ -13,14 +13,39 @@
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
 │   ├── src/data/modules.ts              18个业务模块配置
 │   ├── src/api/              统一请求封装
+│   ├── src/utils/offline-queue.ts       旧格式离线队列（未升级老页面保留实现）
+│   ├── src/utils/offline-queue-v2.ts    新版队列核心：迁移/回滚/凭据/签收
+│   ├── src/utils/offline-queue-idb.ts   IndexedDB 队列库
+│   ├── src/utils/offline-queue-client.ts 浏览器端队列单例
+│   ├── tests/                node --test 离线队列场景测试
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
-│   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/resource.py  通用查询/导出/登记/动作接口 + 离线同步/签收核对
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
 │   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/services/offline_sync.py 离线批量回传（凭据幂等 + 登记编号去重）
+│   ├── app/store.py          内存数据仓库与示例数据
+│   └── tests/test_offline_rollback.py 回滚兼容场景测试
 ├── .gitignore
 └── docker-compose.yml
+```
+
+## 离线队列迁移（localStorage → IndexedDB）
+
+- 新版启动时把旧格式存量**先复制进 IndexedDB 再清理** localStorage；中途关掉应用，
+  下次重跑按凭据去重，每笔未办记录都能找回。
+- 每条离线记录携带**可回滚登记凭据**（登记编号、时间、数量、备注原样保留），
+  巡护员凭它认出"已经交过"（submitted/acked）和"仍要交"（pending）的记录；
+  签收回条迟到时条目保持已交待签收，重交由服务端凭据幂等去重。
+- 部署出错可退回**兼容版**（仍用旧存储格式）：未签收记录写回旧格式，
+  未升级老页面留下的字段也能继续迁入；兼容版另可用 `POST /api/offline/ack` 做签收核对。
+- 同一观测被旧/新两种格式重复提交时，服务端按登记编号只保留一条正式记录。
+
+```bash
+# 前端队列场景测试（node --test 直接跑 TypeScript）
+cd frontend && npm test
+# 后端回滚场景测试
+cd backend && .venv/bin/python -m unittest discover -s tests
 ```
 
 ## 启动

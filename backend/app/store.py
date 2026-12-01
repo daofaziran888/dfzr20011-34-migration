@@ -37,6 +37,13 @@ class Store:
                 ],
             )
 
+    def ensure_module(self, name):
+        """确保模块行存在（用于同步回执台账等非种子模块）。"""
+        with closing(self.connect()) as db, db:
+            db.execute(
+                "INSERT OR IGNORE INTO modules VALUES (?,?)", (name, "[]")
+            )
+
     def connect(self):
         db_path = str(self.path)
         if db_path == ":memory:":
